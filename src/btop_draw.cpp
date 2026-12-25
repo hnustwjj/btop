@@ -19,6 +19,9 @@ tab-size = 4
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
+#include <charconv>
+#include <sys/socket.h>
 #include <iterator>
 #include <ranges>
 #include <stdexcept>
@@ -1019,6 +1022,52 @@ namespace Cpu {
 			}
 		}
 	#endif
+
+		// The optional launcher sends one bounded ASCII record per quota update.
+		static const auto plan_socket = std::getenv("BTOP_PLAN_SOCKET");
+		if (plan_socket and string_view(plan_socket) == "3") {
+			static string pending, details = "loading";
+			static int percent = -1;
+			static Draw::Meter meter{10, "cpu", true};
+			char buffer[512];
+			const auto count = recv(3, buffer, sizeof(buffer), MSG_DONTWAIT);
+			if (count > 0) {
+				pending.append(buffer, count);
+				while (pending.contains('\n')) {
+					const auto end = pending.find('\n');
+					const auto line = pending.substr(0, end);
+					pending.erase(0, end + 1);
+					int value{};
+					const auto last = line.data() + line.size();
+					const auto [ptr, ec] = std::from_chars(line.data(), last, value);
+					if (ec != std::errc{} or ptr == last or *ptr != ' ' or value < -1 or value > 100) continue;
+					if (not rng::all_of(line, [](char c) { return c >= ' ' and c <= '~'; })) continue;
+					percent = value;
+					details = line.substr(ptr - line.data() + 1);
+				}
+				if (pending.size() > sizeof(buffer)) pending.clear();
+			}
+			else if (count == 0) {
+				percent = -1;
+				details = "offline";
+			}
+
+			const int room = (cpu_bottom and bat_pos > 0 ? bat_pos - x : width) - 6;
+			if (room >= 16) {
+				const string label = percent < 0 ? "Plan " : fmt::format("Plan {}% used ", percent);
+				const bool bar = percent >= 0 and room >= 40;
+				const int available = room - int(label.size()) - (bar ? 11 : 0);
+				auto text = details;
+				while (int(text.size()) > available and text.contains(" | ")) text.resize(text.rfind(" | "));
+				if (int(text.size()) > available) text.clear();
+				out += Mv::to(cpu_bottom ? y : y + height - 1, x + 2) + Theme::c("cpu_box")
+					+ (cpu_bottom ? Symbols::title_left : Symbols::title_left_down)
+					+ Theme::c("title") + Fx::b + label + Fx::ub
+					+ (bar ? meter(percent) + " " : "") + Theme::c("main_fg") + text
+					+ Theme::c("cpu_box") + (cpu_bottom ? Symbols::title_right : Symbols::title_right_down)
+					+ Symbols::h_line * (available - int(text.size()));
+			}
+		}
 
 		redraw = false;
 		return out + Fx::reset;
