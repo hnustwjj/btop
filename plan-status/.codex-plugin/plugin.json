@@ -1,0 +1,6 @@
+{
+  "name": "plan-status",
+  "version": "1.0.0",
+  "description": "Personal quota in the terminal status line",
+  "mcpServers": "./.mcp.json"
+}

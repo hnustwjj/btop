@@ -1,0 +1,10 @@
+{
+  "name": "plan-tools",
+  "interface": {"displayName":"Plan tools"},
+  "plugins": [{
+    "name": "plan-status",
+    "source": {"source":"local","path":"./plan-status"},
+    "policy": {"installation":"AVAILABLE","authentication":"ON_INSTALL"},
+    "category":"Productivity"
+  }]
+}
