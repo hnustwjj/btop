@@ -12,7 +12,9 @@ const tool = {
 }
 const resource = { name: 'footer', uri, mimeType: 'application/json' }
 const mode = process.argv[2]
-let current = 'Plan · loading'
+const palette = ['#44c6b0', '#60cf99', '#8ed77a', '#bdd96a', '#e2d965',
+  '#f5c65f', '#ffad59', '#ff905d', '#fa756a', '#f25965']
+let current = [{ text: 'Plan · loading' }]
 let nextRead = 0
 
 async function quota() {
@@ -25,21 +27,25 @@ async function quota() {
       throw new Error('Invalid quota')
     }
     const percent = Math.round(Math.max(0, Math.min(100, used_percent)))
-    const cells = Math.round(percent / 10)
-    const bar = '━'.repeat(cells) + '─'.repeat(10 - cells)
-    let line = 'Plan ' + bar + ' ' + percent + '% used · $' + remaining_amount.toFixed(2) + ' left'
+    const cells = percent === 0 ? 0 : Math.max(1, Math.round(percent / 10))
+    const segments = [
+      { text: 'Plan ', color: '#64c6eb' },
+      ...palette.map((color, i) => i < cells ? { text: '■', color } : { text: '▪', color: '#657183' }),
+      { text: ' ' + percent + '% used', color: palette[Math.max(0, cells - 1)] },
+      { text: ' · $' + remaining_amount.toFixed(2) + ' left' },
+    ]
     const date = new Date(reset_time)
     if (Number.isFinite(reset_time) && reset_time > 0 && Number.isFinite(date.getTime())) {
       const [m, d, h, min] = [date.getMonth() + 1, date.getDate(), date.getHours(), date.getMinutes()]
         .map(n => String(n).padStart(2, '0'))
-      line += ' · reset ' + m + '/' + d + ' ' + h + ':' + min
+      segments.push({ text: ' · reset ' + m + '/' + d + ' ' + h + ':' + min })
     }
     if (booster?.currency === 'USD' && Number.isFinite(booster.remaining_amount)) {
-      line += ' · pack $' + booster.remaining_amount.toFixed(2)
+      segments.push({ text: ' · pack $' + booster.remaining_amount.toFixed(2) })
     }
-    return line
+    return segments
   } catch {
-    return 'Plan · unavailable'
+    return [{ text: 'Plan · unavailable' }]
   }
 }
 
@@ -62,7 +68,9 @@ function respond(method, params) {
         nextRead = Date.now() + 60000
         quota().then(line => { current = line })
       }
-      const tree = { type: 'text', props: { color: 'status-model' }, children: [current] }
+      const children = current.map(({ text, color }) => color
+        ? { type: 'text', props: { color }, children: [text] } : text)
+      const tree = { type: 'text', props: { preserveWhitespace: true }, children }
       return { contents: [{ ...resource, text: JSON.stringify(tree) }] }
     }
   }
@@ -81,7 +89,12 @@ if (mode === 'mcp') {
     }
   }
 } else if (mode === 'line') {
-  console.log(await quota())
+  const parts = await quota()
+  console.log(parts.map(({ text, color }) => {
+    if (!color || process.env.NO_COLOR) return text
+    const rgb = color.slice(1).match(/../g).map(pair => parseInt(pair, 16))
+    return '\x1b[38;2;' + rgb.join(';') + 'm' + text + '\x1b[39m'
+  }).join(''))
 } else if (mode === 'trae' || mode === 'codex') {
   const path = fileURLToPath(import.meta.url)
   const quote = s => "'" + s.replaceAll("'", "'\\''") + "'"

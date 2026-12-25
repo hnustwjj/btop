@@ -46,3 +46,12 @@ The provider ignores conversation content and does not save balances.
 The Codex server caches the line in memory for 60 seconds. TRAE controls
 refresh timing. A timeout or bad response displays unavailable. Run
 `plan-status line` for a fresh check. Test with `node --test tests/plan-status.mjs`.
+
+## Meter appearance
+
+Keep both clients visually consistent with btop. The ten cells progress from
+teal through yellow to red. The percentage matches the last filled cell.
+Small muted squares indicate unused capacity, so the meter remains legible
+without color. A nonzero displayed percentage lights at least one cell.
+For plain terminal output use `NO_COLOR=1 plan-status line`. When checking
+colors in a terminal emulator, check its truecolor support and NO_COLOR first.
